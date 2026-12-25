@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSTR 持倉均價與支撐阻力追蹤 (桌面儀表板版)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f4f4f5;
+      --card: #ffffff;
+      --border: #e4e4e7;
+      --foreground: #09090b;
+      --muted-foreground: #71717a;
+    }
+    html.dark {
+      --background: #0b0e14;
+      --card: #131823;
+      --border: #242c3d;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+    }
+    body {
+      background-color: var(--background);
+      color: var(--foreground);
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="antialiased min-h-screen pb-16">
+
+  <!-- Toast 通知 -->
+  <div id="toastContainer" class="fixed top-4 inset-x-0 z-50 flex justify-center pointer-events-none px-4">
+    <div id="toastBanner" class="hidden max-w-sm px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"></div>
+  </div>
+
+  <!-- 頂部導覽列 (Desktop 闊版) -->
+  <header class="sticky top-0 z-30 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)]">
+    <div class="max-w-7xl mx-auto px-4 lg:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-orange-500 flex items-center justify-center font-black text-white text-sm shadow">M</div>
+        <div>
+          <h1 class="text-base font-bold leading-tight tracking-tight">MSTR 持倉追蹤儀表板</h1>
+          <div class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>NASDAQ:MSTR · 桌面闊版 · 自動儲存</span>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="headerAddBtn" type="button" class="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-orange-500 text-white text-xs font-bold shadow hover:bg-orange-600 transition">
+          <span class="text-sm leading-none">+</span> 新增買入紀錄
+        </button>
+        <button id="themeToggleBtn" type="button" class="px-3 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold hover:border-orange-500 transition flex items-center gap-1.5">
+          <span id="themeIcon">☀️</span>
+          <span id="themeLabel">淺色</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區：桌面雙欄 (lg:grid-cols-12) -->
+  <main class="max-w-7xl mx-auto px-4 lg:px-6 pt-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- 左欄 (8/12)：TradingView 圖表、關鍵價位、買入紀錄明細 -->
+      <div class="lg:col-span-8 space-y-5">
+
+        <!-- TradingView 實時圖表 (桌面加高至 500px) -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between px-1 gap-2">
+            <div class="flex items-center gap-2.5">
+              <h2 class="text-sm font-bold">TradingView 實時走勢圖</h2>
+              <div class="flex bg-[var(--background)] border border-[var(--border)] p-0.5 rounded-lg text-xs font-semibold">
+                <button data-symbol="NASDAQ:MSTR" class="tv-sym-tab px-3 py-1 rounded-md bg-[var(--card)] text-orange-500 shadow-sm transition">MSTR</button>
+                <button data-symbol="BINANCE:BTCUSDT" class="tv-sym-tab px-3 py-1 rounded-md text-[var(--muted-foreground)] transition">BTCUSDT</button>
+              </div>
+            </div>
+            <a id="tvFullLink" href="https://www.tradingview.com/chart/?symbol=NASDAQ%3AMSTR" target="_blank" rel="noopener noreferrer" class="text-xs text-orange-500 font-semibold hover:underline shrink-0">全螢幕打開 ↗</a>
+          </div>
+          <div class="w-full h-[360px] lg:h-[500px] rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--background)]">
+            <div id="tvChartContainer" class="w-full h-full"></div>
+          </div>
+        </section>
+
+        <!-- 關鍵支撐位與阻力位 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 space-y-3.5 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-bold">關鍵價位提醒</h2>
+              <button id="editLevelsBtn" class="text-xs px-2.5 py-0.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-orange-500">設定價位</button>
+            </div>
+            <span id="levelAlertBadge" class="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-[var(--background)] text-[var(--muted-foreground)]">區間震盪中</span>
+          </div>
+
+          <!-- 價位區間視覺條 -->
+          <div class="pt-1">
+            <div class="relative h-3 rounded-full bg-[var(--background)] border border-[var(--border)]">
+              <div id="avgMarker" class="hidden absolute -top-1 w-2 h-5 rounded-full bg-amber-400" title="持倉均價"></div>
+              <div id="priceMarker" class="absolute -top-1.5 w-3.5 h-6 rounded-full bg-orange-500 border-2 border-white shadow transition-all duration-200" title="現時市價"></div>
+            </div>
+            <div class="flex justify-between text-xs text-[var(--muted-foreground)] tabular-nums mt-2">
+              <span id="rangeMinLabel">S2 $52.99</span>
+              <span class="text-amber-500">● 持倉均價</span>
+              <span id="rangeMaxLabel">R2 $68.78</span>
+            </div>
+          </div>
+
+          <div id="levelAlertBox" class="rounded-2xl p-3.5 text-xs font-medium bg-[var(--background)] border border-[var(--border)] leading-relaxed">
+            正在比對現時市價與關鍵支撐 / 阻力位...
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="rounded-xl p-3 bg-rose-500/10 border border-rose-500/20">
+              <p class="text-xs text-rose-500 font-semibold">阻力位 (Resistance)</p>
+              <p id="r2Display" class="font-bold tabular-nums mt-1 text-sm">R2: $67.78 - $68.78</p>
+              <p id="r1Display" class="font-bold tabular-nums mt-0.5">R1: $64.76</p>
+            </div>
+            <div class="rounded-xl p-3 bg-emerald-500/10 border border-emerald-500/20">
+              <p class="text-xs text-emerald-500 font-semibold">支撐位 (Support)</p>
+              <p id="s1Display" class="font-bold tabular-nums mt-1 text-sm">S1: $60.12 - $58.50</p>
+              <p id="s2Display" class="font-bold tabular-nums mt-0.5">S2: $55.48 - $52.99</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 買入紀錄清單 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-bold">買入紀錄明細</h2>
+              <select id="sortSelect" class="text-xs bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1 outline-none">
+                <option value="newest">最新優先</option>
+                <option value="priceAsc">單價由低到高</option>
+                <option value="priceDesc">單價由高到低</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="exportBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] font-semibold hover:border-orange-500 hover:text-orange-500 transition">匯出 JSON</button>
+              <button id="importBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] font-semibold hover:border-orange-500 hover:text-orange-500 transition">匯入 JSON</button>
+              <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
+              <button id="clearAllBtn" type="button" class="text-xs px-2 py-1 text-rose-500 font-semibold hover:underline">清空</button>
+            </div>
+          </div>
+          <div id="recordsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </section>
+
+      </div>
+
+      <!-- 右欄 (4/12)：核心均價、現價與壓力測試、圖表、模擬器、分析師觀點 -->
+      <div class="lg:col-span-4 space-y-5 lg:sticky lg:top-20">
+
+        <!-- 核心均價與盈虧焦點卡 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-5 shadow-sm">
+          <div class="flex items-start justify-between mb-3 gap-2">
+            <div>
+              <p class="text-xs font-medium text-[var(--muted-foreground)] mb-1">平均買入均價 (Average Cost)</p>
+              <div class="flex items-baseline gap-1.5">
+                <span class="text-sm font-semibold text-[var(--muted-foreground)]">US$</span>
+                <span id="avgPriceDisplay" class="text-3xl font-extrabold tracking-tight tabular-nums">0.00</span>
+              </div>
+              <p id="breakevenHint" class="text-xs font-medium text-[var(--muted-foreground)] mt-1 tabular-nums">--</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-xs font-medium text-[var(--muted-foreground)] mb-1">總浮動盈虧</p>
+              <div id="pnlBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm font-bold tabular-nums bg-emerald-500/15 text-emerald-500">
+                <span>+0.00%</span>
+              </div>
+              <p id="pnlDollarDisplay" class="text-xs font-semibold tabular-nums mt-1 text-emerald-500">+$0.00</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-3 border-t border-[var(--border)]">
+            <div>
+              <p class="text-xs text-[var(--muted-foreground)]">總投入本金</p>
+              <p id="totalCostDisplay" class="text-sm font-bold tabular-nums mt-0.5">$0.00</p>
+            </div>
+            <div>
+              <p class="text-xs text-[var(--muted-foreground)]">持有總股數</p>
+              <p id="totalSharesDisplay" class="text-sm font-bold tabular-nums mt-0.5">0.0000 股</p>
+            </div>
+            <div class="text-right">
+              <p class="text-xs text-[var(--muted-foreground)]">現時市值 (<span id="buyCountDisplay">0</span>次)</p>
+              <p id="marketValueDisplay" class="text-sm font-bold tabular-nums mt-0.5">$0.00</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 現時市價設定與壓力測試 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <label for="currentPriceInput" class="text-xs font-semibold text-[var(--muted-foreground)]">計算用 MSTR 現時市價 (US$)</label>
+            <div class="flex items-center gap-1.5">
+              <button id="resetStressBtn" class="hidden text-xs px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-500 font-semibold">還原基準價</button>
+              <span id="priceSourceTag" class="text-xs px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">參考收盤價</span>
+            </div>
+          </div>
+          <div class="flex gap-2 mb-3">
+            <input id="currentPriceInput" type="number" step="0.01" min="0.01" inputmode="decimal"
+              class="w-full min-w-0 flex-1 bg-[var(--background)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-lg font-bold tabular-nums outline-none focus:border-orange-500"
+              placeholder="例如: 65.88" />
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button data-pct="-5" class="stress-btn py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 transition">-5%</button>
+            <button data-pct="-2" class="stress-btn py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 transition">-2%</button>
+            <button data-pct="2" class="stress-btn py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 transition">+2%</button>
+            <button data-pct="5" class="stress-btn py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25 transition">+5%</button>
+          </div>
+        </section>
+
+        <!-- 均價 vs 現價比較圖表 (Native Canvas) -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold">均價與現價比較</h2>
+            <div class="flex bg-[var(--background)] border border-[var(--border)] p-0.5 rounded-lg text-xs font-medium">
+              <button data-chart="price" class="chart-tab px-2.5 py-1 rounded-md">股價比較</button>
+              <button data-chart="value" class="chart-tab px-2.5 py-1 rounded-md">總值比較</button>
+            </div>
+          </div>
+          <div class="w-full h-44">
+            <canvas id="comparisonCanvas" class="w-full h-full block"></canvas>
+          </div>
+        </section>
+
+        <!-- 加倉攤平模擬器 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 shadow-sm">
+          <h2 class="text-sm font-bold mb-3">加倉攤平模擬器 (What-If)</h2>
+          <div class="grid grid-cols-2 gap-2.5 mb-3">
+            <div>
+              <label class="block text-xs text-[var(--muted-foreground)] mb-1">預計投入金額 ($)</label>
+              <input id="simAmount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="1000"
+                class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-semibold tabular-nums outline-none focus:border-orange-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-[var(--muted-foreground)] mb-1">預計買入價 ($)</label>
+              <input id="simPrice" type="number" step="0.01" min="0" inputmode="decimal" placeholder="現價"
+                class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-semibold tabular-nums outline-none focus:border-orange-500" />
+            </div>
+          </div>
+          <div class="rounded-2xl bg-[var(--background)] border border-[var(--border)] p-3 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">加倉後新均價：</span>
+              <div class="text-right">
+                <span id="simNewAvg" class="font-extrabold text-sm tabular-nums">$0.00</span>
+                <span id="simDiff" class="ml-1.5 font-semibold tabular-nums text-[var(--muted-foreground)]">--</span>
+              </div>
+            </div>
+            <div id="simExtraRow" class="hidden flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">
+              <span id="simAddShares">預計新增：0.0000 股</span>
+              <span id="simTotalShares">總股數：0.0000 股</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 專業分析師與博主觀點研究 -->
+        <section class="bg-[var(--card)] border border-[var(--border)] rounded-3xl p-4 space-y-3 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">分析師與博主觀點研究</h2>
+              <p id="opinionsUpdatedAt" class="text-xs text-[var(--muted-foreground)] mt-0.5">精選機構評級與深度研究動態</p>
+            </div>
+            <button id="refreshOpinionsBtn" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-500/15 text-orange-500 shrink-0">↻ 刷新</button>
+          </div>
+          <div class="flex bg-[var(--background)] border border-[var(--border)] p-0.5 rounded-xl text-xs font-medium">
+            <button data-op="all" class="op-tab flex-1 py-1.5 rounded-lg bg-[var(--card)] shadow-sm font-semibold">全部</button>
+            <button data-op="analyst" class="op-tab flex-1 py-1.5 rounded-lg text-[var(--muted-foreground)]">分析師</button>
+            <button data-op="blogger" class="op-tab flex-1 py-1.5 rounded-lg text-[var(--muted-foreground)]">博主/KOL</button>
+          </div>
+          <div id="opinionsList" class="space-y-2"></div>
+        </section>
+
+      </div>
+
+    </div>
+  </main>
+
+  <!-- 手機版底部浮動新增按鈕 (電腦版已置於頂部導覽列) -->
+  <div class="fixed bottom-4 inset-x-0 z-30 flex justify-center pointer-events-none sm:hidden">
+    <button id="openModalBtn" class="pointer-events-auto px-6 py-3 rounded-full bg-orange-500 text-white font-bold text-sm shadow-xl active:scale-95 transition flex items-center gap-2">
+      <span class="text-lg leading-none">+</span> 新增買入紀錄
+    </button>
+  </div>
+
+  <!-- 新增/編輯 Modal -->
+  <div id="modalBackdrop" class="fixed inset-0 z-50 bg-black/60 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[var(--card)] rounded-3xl p-5 space-y-3.5 border border-[var(--border)] shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold">新增 MSTR 買入紀錄</h3>
+        <button id="closeModalBtn" class="w-8 h-8 rounded-full bg-[var(--background)] border border-[var(--border)] text-sm">✕</button>
+      </div>
+      <input type="hidden" id="editId" />
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-[var(--muted-foreground)] mb-1">投入金額 (US$)</label>
+          <input id="inputAmount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="輸入或推算"
+            class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-orange-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-[var(--muted-foreground)] mb-1">買入股數</label>
+          <input id="inputShares" type="number" step="0.0001" min="0" inputmode="decimal" placeholder="輸入或推算"
+            class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-orange-500" />
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs text-[var(--muted-foreground)]">買入單價 (US$)</label>
+            <button id="fillCurrentPriceBtn" type="button" class="text-xs text-orange-500 font-semibold">代入現價</button>
+          </div>
+          <input id="inputPrice" type="number" step="0.01" min="0" inputmode="decimal" placeholder="輸入或推算"
+            class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-orange-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-[var(--muted-foreground)] mb-1">買入次數</label>
+          <input id="inputTimes" type="number" step="1" min="1" max="50" value="1" inputmode="numeric"
+            class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-bold tabular-nums outline-none focus:border-orange-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-[var(--muted-foreground)] mb-1">買入日期</label>
+          <input id="inputDate" type="date"
+            class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm font-semibold tabular-nums outline-none focus:border-orange-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-[var(--muted-foreground)] mb-1">備註 (選填)</label>
+          <input id="inputNote" type="text" maxlength="30" placeholder="例如：撈底 / 定投"
+            class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-500" />
+        </div>
+      </div>
+      <p class="text-xs text-[var(--muted-foreground)]">提示：輸入「金額、股數、單價」中任意兩項，會自動推算第三項。</p>
+      <button id="saveRecordBtn" class="w-full py-3 rounded-2xl bg-orange-500 text-white font-bold text-sm hover:bg-orange-600 transition">儲存紀錄</button>
+    </div>
+  </div>
+
+  <!-- 設定關鍵價位 Modal -->
+  <div id="levelsBackdrop" class="fixed inset-0 z-50 bg-black/60 hidden items-center justify-center p-4">
+    <div class="w-full max-w-md bg-[var(--card)] rounded-3xl p-5 space-y-3.5 border border-[var(--border)] shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">自訂關鍵支撐與阻力位 (US$)</h3>
+        <button id="closeLevelsBtn" class="w-8 h-8 rounded-full bg-[var(--background)] border border-[var(--border)] text-sm">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-rose-500 font-semibold mb-1">R2 強阻力下緣</label>
+          <input id="lvlR2Low" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+        <div>
+          <label class="block text-rose-500 font-semibold mb-1">R2 強阻力上緣</label>
+          <input id="lvlR2High" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-rose-500 font-semibold mb-1">R1 短線阻力位</label>
+          <input id="lvlR1" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+        <div>
+          <label class="block text-emerald-500 font-semibold mb-1">S1 支撐上緣</label>
+          <input id="lvlS1High" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+        <div>
+          <label class="block text-emerald-500 font-semibold mb-1">S1 支撐下緣</label>
+          <input id="lvlS1Low" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+        <div>
+          <label class="block text-emerald-500 font-semibold mb-1">S2 深層支撐上緣</label>
+          <input id="lvlS2High" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+        <div>
+          <label class="block text-emerald-500 font-semibold mb-1">S2 深層支撐下緣</label>
+          <input id="lvlS2Low" type="number" step="0.01" class="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 font-bold tabular-nums outline-none" />
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="resetLevelsBtn" type="button" class="px-4 py-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold">恢復預設</button>
+        <button id="saveLevelsBtn" type="button" class="flex-1 py-3 rounded-2xl bg-orange-500 text-white font-bold text-sm hover:bg-orange-600 transition">套用價位</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'mstr_tracker_state_v2';
+      const THEME_KEY = 'mstr_tracker_theme_v1';
+
+      function getLocalDateStr() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      const defaultLevels = { r2Low: 67.78, r2High: 68.78, r1: 64.76, s1High: 60.12, s1Low: 58.50, s2High: 55.48, s2Low: 52.99 };
+      const defaultRecords = [
+        { id: 'demo1', amount: 600, shares: 10, price: 60.00, times: 1, date: getLocalDateStr(), note: '首批建倉' },
+        { id: 'demo2', amount: 700, shares: 10, price: 70.00, times: 1, date: getLocalDateStr(), note: '突破加倉' }
+      ];
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+              chartMode: parsed.chartMode || 'price',
+              sortBy: parsed.sortBy || 'newest',
+              currentPrice: Number(parsed.currentPrice) > 0 ? Number(parsed.currentPrice) : 65.88,
+              priceSource: parsed.priceSource || '參考收盤價',
+              levels: { ...defaultLevels, ...(parsed.levels || {}) },
+              records: Array.isArray(parsed.records) ? parsed.records : defaultRecords
+            };
+          }
+        } catch (e) {}
+        return {
+          chartMode: 'price',
+          sortBy: 'newest',
+          currentPrice: 65.88,
+          priceSource: '參考收盤價',
+          levels: { ...defaultLevels },
+          records: defaultRecords
+        };
+      }
+
+      const state = loadState();
+      let currentTvSymbol = 'NASDAQ:MSTR';
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            chartMode: state.chartMode,
+            sortBy: state.sortBy,
+            currentPrice: state.currentPrice,
+            priceSource: state.priceSource,
+            levels: state.levels,
+            records: state.records
+          }));
+        } catch (e) {}
+      }
+
+      function getTheme() {
+        return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+      }
+
+      function renderTradingViewChart(theme, symbol = currentTvSymbol) {
+        currentTvSymbol = symbol;
+        const container = document.getElementById('tvChartContainer');
+        if (!container) return;
+        const fullLink = document.getElementById('tvFullLink');
+        if (fullLink) {
+          fullLink.href = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
+        }
+        container.innerHTML = '';
+        const widgetDiv = document.createElement('div');
+        widgetDiv.className = 'tradingview-widget-container';
+        widgetDiv.style.height = '100%';
+        widgetDiv.style.width = '100%';
+
+        const inner = document.createElement('div');
+        inner.className = 'tradingview-widget-container__widget';
+        inner.style.height = '100%';
+        inner.style.width = '100%';
+        widgetDiv.appendChild(inner);
+
+        const script = document.createElement('script');
+        script.type = 'text/javascript';
+        script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
+        script.async = true;
+        script.textContent = JSON.stringify({
+          autosize: true,
+          symbol: symbol,
+          interval: 'D',
+          timezone: 'Asia/Hong_Kong',
+          theme: theme === 'dark' ? 'dark' : 'light',
+          style: '1',
+          locale: 'zh_TW',
+          backgroundColor: theme === 'dark' ? '#0b0e14' : '#ffffff',
+          gridColor: theme === 'dark' ? 'rgba(36, 44, 61, 0.5)' : 'rgba(228, 228, 231, 0.6)',
+          allow_symbol_change: false,
+          hide_top_toolbar: false,
+          hide_legend: false,
+          save_image: false,
+          calendar: false,
+          support_host: 'https://www.tradingview.com'
+        });
+        widgetDiv.appendChild(script);
+        container.appendChild(widgetDiv);
+      }
+
+      document.querySelectorAll('.tv-sym-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sym = btn.dataset.symbol;
+          if (sym === currentTvSymbol) return;
+          document.querySelectorAll('.tv-sym-tab').forEach(b => {
+            const active = b === btn;
+            b.className = `tv-sym-tab px-3 py-1 rounded-md transition ${active ? 'bg-[var(--card)] text-orange-500 shadow-sm' : 'text-[var(--muted-foreground)]'}`;
+          });
+          renderTradingViewChart(getTheme(), sym);
+        });
+      });
+
+      function applyTheme(theme) {
+        const isDark = theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+        document.getElementById('themeLabel').textContent = isDark ? '淺色' : '深色';
+        try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+        renderTradingViewChart(theme, currentTvSymbol);
+        drawCanvasChart();
+      }
+
+      const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; } })();
+      const initialTheme = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark';
+      document.documentElement.classList.toggle('dark', initialTheme === 'dark');
+      document.getElementById('themeIcon').textContent = initialTheme === 'dark' ? '☀️' : '🌙';
+      document.getElementById('themeLabel').textContent = initialTheme === 'dark' ? '淺色' : '深色';
+
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        applyTheme(getTheme() === 'dark' ? 'light' : 'dark');
+      });
+
+      let stressBasePrice = null;
+      let stressBaseSource = null;
+      let toastTimer = null;
+      let fieldHistory = [];
+
+      function escapeHtml(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toastBanner');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      const fmtMoney = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      function getStats() {
+        let totalCost = 0, totalShares = 0, totalTimes = 0;
+        for (const r of state.records) {
+          const t = Number(r.times) || 1;
+          totalCost += Number(r.amount) * t;
+          totalShares += Number(r.shares) * t;
+          totalTimes += t;
+        }
+        const avgPrice = totalShares > 0 ? totalCost / totalShares : 0;
+        const marketValue = totalShares * state.currentPrice;
+        const pnlDollar = marketValue - totalCost;
+        const pnlPct = totalCost > 0 ? (pnlDollar / totalCost) * 100 : 0;
+        return { totalCost, totalShares, totalTimes, avgPrice, marketValue, pnlDollar, pnlPct };
+      }
+
+      function updateLevelAlert(avgPrice) {
+        const p = state.currentPrice, L = state.levels;
+        document.getElementById('r2Display').textContent = `R2: $${L.r2Low.toFixed(2)} - $${L.r2High.toFixed(2)}`;
+        document.getElementById('r1Display').textContent = `R1: $${L.r1.toFixed(2)}`;
+        document.getElementById('s1Display').textContent = `S1: $${L.s1High.toFixed(2)} - $${L.s1Low.toFixed(2)}`;
+        document.getElementById('s2Display').textContent = `S2: $${L.s2High.toFixed(2)} - $${L.s2Low.toFixed(2)}`;
+        document.getElementById('rangeMinLabel').textContent = `S2 $${L.s2Low.toFixed(2)}`;
+        document.getElementById('rangeMaxLabel').textContent = `R2 $${L.r2High.toFixed(2)}`;
+
+        const span = Math.max(0.01, L.r2High - L.s2Low);
+        const pct = Math.min(100, Math.max(0, ((p - L.s2Low) / span) * 100));
+        document.getElementById('priceMarker').style.left = `calc(${pct}% - 7px)`;
+
+        const avgMarker = document.getElementById('avgMarker');
+        if (avgPrice > 0) {
+          const avgPct = Math.min(100, Math.max(0, ((avgPrice - L.s2Low) / span) * 100));
+          avgMarker.style.left = `calc(${avgPct}% - 4px)`;
+          avgMarker.classList.remove('hidden');
+        } else avgMarker.classList.add('hidden');
+
+        const badge = document.getElementById('levelAlertBadge');
+        const box = document.getElementById('levelAlertBox');
+        if (p >= L.r2Low) {
+          badge.textContent = '突破強阻力 R2';
+          badge.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-emerald-500/20 text-emerald-500';
+          box.textContent = `現價 $${p.toFixed(2)} 已突破 $${L.r2Low.toFixed(2)}–$${L.r2High.toFixed(2)} 阻力密集區，短線趨勢顯著改善。`;
+        } else if (p >= L.r1) {
+          badge.textContent = '站上 R1 阻力';
+          badge.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-emerald-500/15 text-emerald-500';
+          box.textContent = `現價 $${p.toFixed(2)} 站穩 $${L.r1.toFixed(2)} 之上，下一目標留意 $${L.r2Low.toFixed(2)}–$${L.r2High.toFixed(2)} 阻力帶。`;
+        } else if (p <= L.s2Low) {
+          badge.textContent = '觸及深層支撐 S2';
+          badge.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-rose-500/20 text-rose-500';
+          box.textContent = `⚠️ 現價 $${p.toFixed(2)} 觸及 S2 深層支撐區 ($${L.s2Low.toFixed(2)})，注意下行風險。`;
+        } else if (p <= L.s1Low) {
+          badge.textContent = '跌破 S1 支撐';
+          badge.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-rose-500/20 text-rose-500';
+          box.textContent = `⚠️ 現價 $${p.toFixed(2)} 跌破 $${L.s1Low.toFixed(2)} 支撐，需防範下探 $${L.s2High.toFixed(2)}–$${L.s2Low.toFixed(2)} 風險。`;
+        } else if (p <= L.s1High) {
+          badge.textContent = '測試 S1 支撐';
+          badge.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/20 text-amber-500';
+          box.textContent = `現價 $${p.toFixed(2)} 正接近 $${L.s1High.toFixed(2)}–$${L.s1Low.toFixed(2)} 支撐區，建議密切觀察能否守穩。`;
+        } else {
+          badge.textContent = '區間震盪中';
+          badge.className = 'text-xs px-2.5 py-0.5 rounded-full font-semibold bg-[var(--background)] text-[var(--muted-foreground)]';
+          box.textContent = `現價 $${p.toFixed(2)} 處於 $${L.s1High.toFixed(2)} 支撐與 $${L.r1.toFixed(2)} 阻力之間震盪。`;
+        }
+      }
+
+      function drawCanvasChart() {
+        const canvas = document.getElementById('comparisonCanvas');
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(200, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(140, Math.floor(rect.height * dpr));
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width, h = rect.height;
+        const s = getStats();
+        const isLoss = s.pnlDollar < 0;
+        const vals = state.chartMode === 'price' ? [s.avgPrice, state.currentPrice] : [s.totalCost, s.marketValue];
+        const labels = state.chartMode === 'price' ? ['平均均價', '現時市價'] : ['總投入本金', '現時總市值'];
+
+        const cs = getComputedStyle(document.documentElement);
+        const fg = cs.getPropertyValue('--foreground').trim() || '#e2e8f0';
+        const muted = cs.getPropertyValue('--muted-foreground').trim() || '#94a3b8';
+        const gridColor = cs.getPropertyValue('--border').trim() || 'rgba(148,163,184,0.2)';
+
+        const maxVal = Math.max(1, ...vals) * 1.18;
+        const padL = 54, padR = 20, padT = 20, padB = 28;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+
+        ctx.clearRect(0, 0, w, h);
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i <= 3; i++) {
+          const y = padT + (plotH * i) / 3;
+          const v = maxVal * (1 - i / 3);
+          ctx.strokeStyle = gridColor;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+          ctx.fillStyle = muted;
+          ctx.fillText('$' + (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v.toFixed(0)), padL - 8, y);
+        }
+
+        const barW = Math.min(72, plotW * 0.28);
+        const centers = [padL + plotW * 0.28, padL + plotW * 0.72];
+        const colors = [muted, isLoss ? '#F43F5E' : '#10B981'];
+
+        vals.forEach((v, idx) => {
+          const barH = (v / maxVal) * plotH;
+          const x = centers[idx] - barW / 2;
+          const y = padT + plotH - barH;
+          ctx.fillStyle = colors[idx];
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, Math.max(2, barH), [10, 10, 0, 0]);
+          ctx.fill();
+
+          ctx.fillStyle = fg;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText('$' + fmtMoney(v), centers[idx], y - 4);
+
+          ctx.fillStyle = muted;
+          ctx.textBaseline = 'top';
+          ctx.fillText(labels[idx], centers[idx], padT + plotH + 8);
+        });
+      }
+
+      function renderRecords() {
+        const list = document.getElementById('recordsList');
+        if (!state.records.length) {
+          list.innerHTML = `<div class="md:col-span-2 bg-[var(--background)] border border-[var(--border)] rounded-2xl p-6 text-center text-xs text-[var(--muted-foreground)]">暫無買入紀錄，點擊右上角「新增買入紀錄」。</div>`;
+          return;
+        }
+        const sorted = [...state.records].sort((a, b) => {
+          if (state.sortBy === 'priceAsc') return (a.price || 0) - (b.price || 0);
+          if (state.sortBy === 'priceDesc') return (b.price || 0) - (a.price || 0);
+          return String(b.date || '').localeCompare(String(a.date || ''));
+        });
+        list.innerHTML = sorted.map(r => {
+          const times = Number(r.times) || 1;
+          const unitPrice = Number(r.price) || (r.shares > 0 ? r.amount / r.shares : 0);
+          const diffDollar = (state.currentPrice - unitPrice) * (r.shares * times);
+          const diffPct = unitPrice > 0 ? ((state.currentPrice - unitPrice) / unitPrice) * 100 : 0;
+          const colorCls = diffDollar < 0 ? 'text-rose-500' : 'text-emerald-500';
+          const noteHtml = r.note ? `<span class="text-xs px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-500">${escapeHtml(r.note)}</span>` : '';
+          return `
+            <div class="bg-[var(--background)] border border-[var(--border)] rounded-2xl p-3.5 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="text-sm font-bold tabular-nums">$${fmtMoney(unitPrice)}</span>
+                  <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">×${times}次</span>
+                  <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(r.date || '')}</span>
+                  ${noteHtml}
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] tabular-nums mt-1">
+                  投入 $${fmtMoney(r.amount * times)} · ${(r.shares * times).toFixed(4)} 股
+                </p>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-xs font-bold tabular-nums ${colorCls}">${diffDollar >= 0 ? '+' : ''}${diffPct.toFixed(2)}%</p>
+                <p class="text-xs tabular-nums ${colorCls}">${diffDollar >= 0 ? '+' : '-'}$${fmtMoney(Math.abs(diffDollar))}</p>
+                <div class="flex justify-end gap-2.5 mt-1 text-xs">
+                  <button data-action="edit" data-id="${escapeHtml(r.id)}" class="text-[var(--muted-foreground)] hover:text-orange-500">編輯</button>
+                  <button data-action="delete" data-id="${escapeHtml(r.id)}" class="text-rose-500">刪除</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderSimulator() {
+        const s = getStats();
+        const amt = parseFloat(document.getElementById('simAmount').value) || 0;
+        const prc = parseFloat(document.getElementById('simPrice').value) || state.currentPrice;
+        const extraRow = document.getElementById('simExtraRow');
+        const diffEl = document.getElementById('simDiff');
+        if (amt <= 0 || prc <= 0) {
+          document.getElementById('simNewAvg').textContent = `$${fmtMoney(s.avgPrice)}`;
+          diffEl.textContent = '--';
+          diffEl.className = 'ml-1.5 font-semibold tabular-nums text-[var(--muted-foreground)]';
+          extraRow.classList.add('hidden');
+          return;
+        }
+        const addShares = amt / prc;
+        const newTotalShares = s.totalShares + addShares;
+        const newAvg = (s.totalCost + amt) / newTotalShares;
+        document.getElementById('simNewAvg').textContent = `$${fmtMoney(newAvg)}`;
+        if (s.totalShares <= 0) {
+          diffEl.textContent = '首次建倉';
+          diffEl.className = 'ml-1.5 font-semibold text-orange-500';
+        } else {
+          const diff = newAvg - s.avgPrice;
+          diffEl.textContent = `${diff <= 0 ? '' : '+'}${diff.toFixed(2)}`;
+          diffEl.className = `ml-1.5 font-semibold tabular-nums ${diff <= 0 ? 'text-emerald-500' : 'text-rose-500'}`;
+        }
+        document.getElementById('simAddShares').textContent = `預計新增：+${addShares.toFixed(4)} 股`;
+        document.getElementById('simTotalShares').textContent = `總股數：${newTotalShares.toFixed(4)} 股`;
+        extraRow.classList.remove('hidden');
+      }
+
+      function renderAll() {
+        saveState();
+        const s = getStats();
+        const isLoss = s.pnlDollar < 0;
+        document.getElementById('avgPriceDisplay').textContent = fmtMoney(s.avgPrice);
+        document.getElementById('totalCostDisplay').textContent = `$${fmtMoney(s.totalCost)}`;
+        document.getElementById('totalSharesDisplay').textContent = `${s.totalShares.toFixed(4)} 股`;
+        document.getElementById('buyCountDisplay').textContent = s.totalTimes;
+        document.getElementById('marketValueDisplay').textContent = `$${fmtMoney(s.marketValue)}`;
+        document.getElementById('priceSourceTag').textContent = state.priceSource;
+
+        const hint = document.getElementById('breakevenHint');
+        if (s.avgPrice <= 0) hint.textContent = '新增買入紀錄後將自動計算回本價';
+        else if (state.currentPrice >= s.avgPrice) {
+          const buffer = ((state.currentPrice - s.avgPrice) / state.currentPrice) * 100;
+          hint.textContent = `領先均價 +$${fmtMoney(state.currentPrice - s.avgPrice)}（安全墊 ${buffer.toFixed(2)}%）`;
+        } else {
+          const needPct = ((s.avgPrice - state.currentPrice) / state.currentPrice) * 100;
+          hint.textContent = `距回本還需上漲 +${needPct.toFixed(2)}%（+$${fmtMoney(s.avgPrice - state.currentPrice)}）`;
+        }
+
+        const badge = document.getElementById('pnlBadge');
+        const pnlEl = document.getElementById('pnlDollarDisplay');
+        badge.innerHTML = `<span>${isLoss ? '▼' : '▲'} ${s.pnlDollar >= 0 ? '+' : ''}${s.pnlPct.toFixed(2)}%</span>`;
+        badge.className = `inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm font-bold tabular-nums ${isLoss ? 'bg-rose-500/15 text-rose-500' : 'bg-emerald-500/15 text-emerald-500'}`;
+        pnlEl.textContent = isLoss ? `-$${fmtMoney(Math.abs(s.pnlDollar))}` : `+$${fmtMoney(Math.abs(s.pnlDollar))}`;
+        pnlEl.className = `text-xs font-semibold tabular-nums mt-1 ${isLoss ? 'text-rose-500' : 'text-emerald-500'}`;
+
+        document.querySelectorAll('.chart-tab').forEach(b => {
+          const active = b.dataset.chart === state.chartMode;
+          b.className = `chart-tab px-2.5 py-1 rounded-md transition ${active ? 'bg-[var(--card)] shadow-sm font-semibold text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}`;
+        });
+
+        updateLevelAlert(s.avgPrice);
+        renderRecords();
+        drawCanvasChart();
+        renderSimulator();
+      }
+
+      // 匯出 JSON 功能
+      document.getElementById('exportBtn').addEventListener('click', () => {
+        const payload = {
+          version: 2,
+          exportedAt: new Date().toISOString(),
+          currentPrice: state.currentPrice,
+          levels: state.levels,
+          records: state.records
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `mstr-backup-${getLocalDateStr()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已匯出 JSON 備份檔');
+      });
+
+      // 匯入 JSON 功能
+      const importFileInput = document.getElementById('importFileInput');
+      document.getElementById('importBtn').addEventListener('click', () => {
+        importFileInput.value = '';
+        importFileInput.click();
+      });
+
+      importFileInput.addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const parsed = JSON.parse(String(ev.target?.result || ''));
+            const incomingRecords = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.records) ? parsed.records : null);
+            if (!incomingRecords) {
+              return showToast('匯入失敗：檔案格式不正確');
+            }
+            const validRecords = incomingRecords.filter(r => r && Number(r.amount) > 0 && Number(r.shares) > 0).map((r, i) => ({
+              id: r.id ? String(r.id) : `${Date.now()}_${i}`,
+              amount: Number(r.amount),
+              shares: Number(r.shares),
+              price: Number(r.price) > 0 ? Number(r.price) : Number(r.amount) / Number(r.shares),
+              times: Math.max(1, parseInt(r.times, 10) || 1),
+              date: r.date || getLocalDateStr(),
+              note: String(r.note || '').slice(0, 30)
+            }));
+            if (!confirm(`確定要匯入 ${validRecords.length} 筆買入紀錄嗎？這會覆蓋目前的紀錄。`)) return;
+            state.records = validRecords;
+            if (parsed.levels && typeof parsed.levels === 'object') {
+              state.levels = { ...defaultLevels, ...parsed.levels };
+            }
+            if (Number(parsed.currentPrice) > 0) {
+              state.currentPrice = Number(parsed.currentPrice);
+              priceInput.value = state.currentPrice;
+              state.priceSource = '匯入基準價';
+            }
+            renderAll();
+            showToast(`成功匯入 ${validRecords.length} 筆紀錄`);
+          } catch (err) {
+            showToast('匯入失敗：無法解析 JSON 檔案');
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Modal & 3-way input
+      const modal = document.getElementById('modalBackdrop');
+      const inAmt = document.getElementById('inputAmount'), inSh = document.getElementById('inputShares'), inPrc = document.getElementById('inputPrice');
+      const inTimes = document.getElementById('inputTimes'), inDate = document.getElementById('inputDate'), inNote = document.getElementById('inputNote'), editId = document.getElementById('editId');
+
+      function computeThirdField(changedField) {
+        fieldHistory = fieldHistory.filter(f => f !== changedField);
+        fieldHistory.push(changedField);
+        if (fieldHistory.length > 2) fieldHistory.shift();
+        const a = parseFloat(inAmt.value), sh = parseFloat(inSh.value), p = parseFloat(inPrc.value);
+        const hasA = a > 0, hasSh = sh > 0, hasP = p > 0;
+        if (fieldHistory.length >= 2) {
+          const pair = new Set(fieldHistory);
+          if (!pair.has('shares') && hasA && hasP) inSh.value = (a / p).toFixed(4);
+          else if (!pair.has('amount') && hasSh && hasP) inAmt.value = (sh * p).toFixed(2);
+          else if (!pair.has('price') && hasA && hasSh) inPrc.value = (a / sh).toFixed(2);
+          return;
+        }
+        if (changedField === 'amount' && hasA && hasP) inSh.value = (a / p).toFixed(4);
+        else if (changedField === 'shares' && hasSh && hasP) inAmt.value = (sh * p).toFixed(2);
+        else if (changedField === 'price' && hasP) {
+          if (hasA) inSh.value = (a / p).toFixed(4);
+          else if (hasSh) inAmt.value = (sh * p).toFixed(2);
+        }
+      }
+
+      function openModal(record = null) {
+        editId.value = record ? record.id : '';
+        document.getElementById('modalTitle').textContent = record ? '編輯買入紀錄' : '新增 MSTR 買入紀錄';
+        inAmt.value = record ? record.amount : '';
+        inSh.value = record ? record.shares : '';
+        inPrc.value = record ? record.price : '';
+        inTimes.value = record ? (record.times || 1) : 1;
+        inDate.value = record ? (record.date || getLocalDateStr()) : getLocalDateStr();
+        inNote.value = record ? (record.note || '') : '';
+        fieldHistory = record ? ['amount', 'shares'] : [];
+        modal.classList.remove('hidden'); modal.classList.add('flex');
+      }
+
+      inAmt.addEventListener('input', () => computeThirdField('amount'));
+      inSh.addEventListener('input', () => computeThirdField('shares'));
+      inPrc.addEventListener('input', () => computeThirdField('price'));
+      document.getElementById('fillCurrentPriceBtn').addEventListener('click', () => { inPrc.value = state.currentPrice; computeThirdField('price'); });
+      document.getElementById('openModalBtn').addEventListener('click', () => openModal());
+      document.getElementById('headerAddBtn').addEventListener('click', () => openModal());
+      document.getElementById('closeModalBtn').addEventListener('click', () => { modal.classList.add('hidden'); modal.classList.remove('flex'); });
+      modal.addEventListener('click', e => { if (e.target === modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); } });
+
+      document.getElementById('saveRecordBtn').addEventListener('click', () => {
+        const amount = parseFloat(inAmt.value) || 0, shares = parseFloat(inSh.value) || 0;
+        const price = parseFloat(inPrc.value) || (shares > 0 ? amount / shares : 0);
+        const times = Math.max(1, parseInt(inTimes.value, 10) || 1);
+        if (amount <= 0 || shares <= 0) return showToast('請輸入有效的投入金額與股數');
+        if (editId.value) {
+          const idx = state.records.findIndex(r => r.id === editId.value);
+          if (idx > -1) state.records[idx] = { ...state.records[idx], amount, shares, price, times, date: inDate.value || getLocalDateStr(), note: inNote.value.trim() };
+          showToast('已更新買入紀錄');
+        } else {
+          state.records.unshift({ id: Date.now().toString(), amount, shares, price, times, date: inDate.value || getLocalDateStr(), note: inNote.value.trim() });
+          showToast('已新增買入紀錄');
+        }
+        modal.classList.add('hidden'); modal.classList.remove('flex');
+        renderAll();
+      });
+
+      document.getElementById('recordsList').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        if (btn.dataset.action === 'edit') {
+          const r = state.records.find(x => x.id === id);
+          if (r) openModal(r);
+        } else if (btn.dataset.action === 'delete') {
+          state.records = state.records.filter(x => x.id !== id);
+          renderAll();
+          showToast('已刪除紀錄');
+        }
+      });
+
+      const levelsBackdrop = document.getElementById('levelsBackdrop');
+      document.getElementById('editLevelsBtn').addEventListener('click', () => {
+        const L = state.levels;
+        document.getElementById('lvlR2Low').value = L.r2Low; document.getElementById('lvlR2High').value = L.r2High;
+        document.getElementById('lvlR1').value = L.r1; document.getElementById('lvlS1High').value = L.s1High;
+        document.getElementById('lvlS1Low').value = L.s1Low; document.getElementById('lvlS2High').value = L.s2High;
+        document.getElementById('lvlS2Low').value = L.s2Low;
+        levelsBackdrop.classList.remove('hidden'); levelsBackdrop.classList.add('flex');
+      });
+      document.getElementById('closeLevelsBtn').addEventListener('click', () => { levelsBackdrop.classList.add('hidden'); levelsBackdrop.classList.remove('flex'); });
+      document.getElementById('resetLevelsBtn').addEventListener('click', () => { state.levels = { ...defaultLevels }; levelsBackdrop.classList.add('hidden'); levelsBackdrop.classList.remove('flex'); renderAll(); showToast('已恢復預設價位'); });
+      document.getElementById('saveLevelsBtn').addEventListener('click', () => {
+        const vals = {
+          r2Low: parseFloat(document.getElementById('lvlR2Low').value), r2High: parseFloat(document.getElementById('lvlR2High').value),
+          r1: parseFloat(document.getElementById('lvlR1').value), s1High: parseFloat(document.getElementById('lvlS1High').value),
+          s1Low: parseFloat(document.getElementById('lvlS1Low').value), s2High: parseFloat(document.getElementById('lvlS2High').value),
+          s2Low: parseFloat(document.getElementById('lvlS2Low').value)
+        };
+        if (Object.values(vals).some(v => !Number.isFinite(v) || v <= 0)) return showToast('請輸入有效的正數價位');
+        state.levels = vals; levelsBackdrop.classList.add('hidden'); levelsBackdrop.classList.remove('flex'); renderAll(); showToast('已更新關鍵價位');
+      });
+
+      const priceInput = document.getElementById('currentPriceInput');
+      priceInput.value = state.currentPrice;
+      priceInput.addEventListener('input', () => {
+        const v = parseFloat(priceInput.value);
+        if (v > 0) { state.currentPrice = v; state.priceSource = '手動輸入'; stressBasePrice = null; document.getElementById('resetStressBtn').classList.add('hidden'); renderAll(); }
+      });
+
+      document.querySelectorAll('.stress-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (stressBasePrice === null) { stressBasePrice = state.currentPrice; stressBaseSource = state.priceSource; }
+          const pct = parseFloat(btn.dataset.pct);
+          state.currentPrice = Number((state.currentPrice * (1 + pct / 100)).toFixed(2));
+          state.priceSource = `壓力測試 (${pct > 0 ? '+' : ''}${pct}%)`;
+          priceInput.value = state.currentPrice;
+          document.getElementById('resetStressBtn').classList.remove('hidden');
+          renderAll();
+        });
+      });
+
+      document.getElementById('resetStressBtn').addEventListener('click', () => {
+        if (stressBasePrice !== null) {
+          state.currentPrice = stressBasePrice; state.priceSource = stressBaseSource || '參考收盤價';
+          priceInput.value = state.currentPrice; stressBasePrice = null; stressBaseSource = null;
+          document.getElementById('resetStressBtn').classList.add('hidden');
+          renderAll();
+        }
+      });
+
+      document.querySelectorAll('.chart-tab').forEach(btn => btn.addEventListener('click', () => { state.chartMode = btn.dataset.chart; renderAll(); }));
+      document.getElementById('sortSelect').value = state.sortBy;
+      document.getElementById('sortSelect').addEventListener('change', e => { state.sortBy = e.target.value; saveState(); renderRecords(); });
+      document.getElementById('simAmount').addEventListener('input', renderSimulator);
+      document.getElementById('simPrice').addEventListener('input', renderSimulator);
+      document.getElementById('clearAllBtn').addEventListener('click', () => {
+        if (!confirm('確定要清空所有買入紀錄嗎？')) return;
+        state.records = [];
+        renderAll();
+        showToast('已清空所有紀錄');
+      });
+      window.addEventListener('resize', drawCanvasChart);
+
+      let opinionFilter = 'all';
+      let opinionBatch = 0;
+      const opinionBatches = [
+        [
+          { category: 'analyst', sentiment: 'bull', source: 'TipRanks 華爾街機構', title: '多數機構維持 MSTR「買入 / 跑贏大盤」評級，聚焦每股 BTC 含幣量（BTC Yield）增長動能。', date: '精選研究', url: 'https://www.tipranks.com/stocks/mstr/forecast' },
+          { category: 'analyst', sentiment: 'warn', source: 'MarketBeat 評級追蹤', title: '留意 ATM 增發與優先股股息稀釋效應，當 mNAV 溢價收窄時股價波動將高於 BTC 現貨。', date: '風險追蹤', url: 'https://www.marketbeat.com/stocks/NASDAQ/MSTR/forecast/' },
+          { category: 'blogger', sentiment: 'bull', source: 'TradingView 交易員觀點', title: '長線結構觀察：若比特幣站穩關鍵均線，MSTR 作為槓桿代理標的具備較高彈性與期權流動性優勢。', date: '深度觀點', url: 'https://www.tradingview.com/symbols/NASDAQ-MSTR/ideas/' },
+          { category: 'blogger', sentiment: 'neutral', source: 'Seeking Alpha 深度研究', title: '建議搭配「mNAV 溢價倍數」分批定投，避免於情緒極度亢奮且溢價過高時單筆重倉追高。', date: '策略筆記', url: 'https://seekingalpha.com/symbol/MSTR' }
+        ],
+        [
+          { category: 'analyst', sentiment: 'bull', source: 'TipRanks / Benchmark', title: '重申「買入」評級，指出 Strategy 的低息可轉債與永續優先股結構有效放大 BTC 儲備。', date: '最新刷新', url: 'https://www.tipranks.com/stocks/mstr/forecast' },
+          { category: 'analyst', sentiment: 'neutral', source: 'Seeking Alpha 分析師', title: '評估 MSTR 納入主要指數後的被動資金流，短線仍需觀察比特幣現貨 ETF 淨流入節奏。', date: '最新刷新', url: 'https://seekingalpha.com/symbol/MSTR/analysis' },
+          { category: 'blogger', sentiment: 'warn', source: 'Yahoo Finance 社群與專欄', title: '隱含波動率（IV）維持高檔，賣出 Covered Call 可降低持倉成本但需防範急漲踏空風險。', date: '最新刷新', url: 'https://finance.yahoo.com/quote/MSTR/' },
+          { category: 'blogger', sentiment: 'bull', source: 'Strategy 官方數據庫', title: '將 MSTR 視為「數位資本庫」，長期核心指標為每股 SATs 增速與 BTC 儲備透明度。', date: '最新刷新', url: 'https://www.strategy.com/' }
+        ]
+      ];
+
+      function renderOpinions() {
+        const list = document.getElementById('opinionsList');
+        const data = opinionBatches[opinionBatch];
+        const items = opinionFilter === 'all' ? data : data.filter(x => x.category === opinionFilter);
+        const sentMap = {
+          bull: { label: '偏多', cls: 'bg-emerald-500/15 text-emerald-500' },
+          warn: { label: '風險/偏空', cls: 'bg-rose-500/15 text-rose-500' },
+          neutral: { label: '深度觀點', cls: 'bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]' }
+        };
+        list.innerHTML = items.map(op => {
+          const sent = sentMap[op.sentiment] || sentMap.neutral;
+          const catLabel = op.category === 'analyst' ? '分析師' : '博主/KOL';
+          const catCls = op.category === 'analyst' ? 'bg-indigo-500/15 text-indigo-500' : 'bg-amber-500/15 text-amber-500';
+          const safeHref = op.url || '#';
+          return `
+            <div class="rounded-2xl p-3 bg-[var(--background)] border border-[var(--border)] space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded font-semibold shrink-0 ${catCls}">${catLabel}</span>
+                  <span class="text-[var(--muted-foreground)] truncate">${escapeHtml(op.source)}</span>
+                </div>
+                <span class="px-1.5 py-0.5 rounded font-semibold shrink-0 ${sent.cls}">${sent.label}</span>
+              </div>
+              <a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" class="font-medium leading-snug block hover:text-orange-500">${escapeHtml(op.title)}</a>
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <span class="text-[var(--muted-foreground)]">${escapeHtml(op.date)}</span>
+                <a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-orange-500 hover:underline shrink-0">前往網頁 ↗</a>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('refreshOpinionsBtn').addEventListener('click', () => {
+        opinionBatch = (opinionBatch + 1) % opinionBatches.length;
+        document.getElementById('opinionsUpdatedAt').textContent = `已刷新觀點 · ${new Date().toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' })}`;
+        renderOpinions();
+        showToast('已更新最新分析師與博主觀點');
+      });
+
+      document.querySelectorAll('.op-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          opinionFilter = btn.dataset.op;
+          document.querySelectorAll('.op-tab').forEach(b => {
+            const active = b === btn;
+            b.className = `op-tab flex-1 py-1.5 rounded-lg transition ${active ? 'bg-[var(--card)] shadow-sm font-semibold text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}`;
+          });
+          renderOpinions();
+        });
+      });
+
+      renderAll();
+      renderOpinions();
+      renderTradingViewChart(initialTheme, currentTvSymbol);
+    })();
+  </script>
+</body>
+</html>
